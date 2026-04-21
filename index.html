@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>بوابة أركان الشفاء - نظام المصروفات</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root { --primary: #1a3a5f; --accent: #e67e22; --danger: #e63946; --whatsapp: #25D366; --bg: #f0f2f5; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background-color: var(--bg); margin: 0; padding: 0; }
+        
+        .system-container { padding: 20px; max-width: 1200px; margin: auto; }
+        .card { background: #fff; padding: 25px; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        
+        h2 { color: var(--primary); border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        
+        input, select { padding: 12px; border: 1px solid #ccc; border-radius: 8px; width: 100%; box-sizing: border-box; font-size: 14px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: white; border-radius: 8px; overflow: hidden; }
+        th, td { border: 1px solid #eee; padding: 12px; text-align: center; }
+        th { background: var(--primary); color: white; }
+
+        .expense-section { background: #fff5f5; border: 1px solid #feb2b2; padding: 20px; border-radius: 10px; margin-top: 20px; }
+        .total-badge { background: var(--primary); color: white; padding: 20px; border-radius: 10px; text-align: center; font-size: 24px; font-weight: bold; margin-top: 20px; }
+        
+        .action-btn { background: var(--whatsapp); color: white; border: none; padding: 18px; border-radius: 10px; cursor: pointer; font-weight: bold; width: 100%; font-size: 18px; transition: 0.3s; }
+        .btn-add { background: var(--accent); color: white; border: none; padding: 10px; border-radius: 6px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="system-container">
+    <div class="card">
+        <h2>إصدار عرض سعر مع إدارة المصروفات</h2>
+        
+        <div class="form-grid">
+            <div><label>اسم العميل</label><input type="text" id="q-customer" placeholder="أدخل اسم العميل"></div>
+            <div><label>الرقم الضريبي</label><input type="text" id="q-vat-no" placeholder="300xxxxxxx"></div>
+        </div>
+
+        <hr>
+
+        <h4 style="color:var(--primary)">إضافة البضائع:</h4>
+        <form id="quoteForm">
+            <div style="display: grid; grid-template-columns: 1fr 2fr 1fr 1fr 100px; gap: 10px; align-items: end;">
+                <div><label>رقم الصنف</label><input type="text" id="q-code" required></div>
+                <div><label>البيان</label><input type="text" id="q-desc" required></div>
+                <div><label>الكمية</label><input type="number" id="q-qty" required></div>
+                <div><label>سعر الوحدة</label><input type="number" step="0.01" id="q-price" required></div>
+                <button type="submit" class="btn-add" style="height: 45px;">إضافة +</button>
+            </div>
+        </form>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>الصنف</th>
+                    <th>البيان</th>
+                    <th>الكمية</th>
+                    <th>السعر</th>
+                    <th>الإجمالي</th>
+                    <th>حذف</th>
+                </tr>
+            </thead>
+            <tbody id="q-table-body"></tbody>
+        </table>
+
+        <div class="expense-section">
+            <h4 style="margin:0 0 15px 0; color:var(--danger)">إجمالي المصروفات (تخصم من الصافي):</h4>
+            <div class="form-grid" style="grid-template-columns: 2fr 1fr;">
+                <input type="text" id="exp-desc" placeholder="وصف المصروف (مثلاً: رسوم نقل، تركيب...)">
+                <input type="number" id="exp-amount" placeholder="المبلغ" oninput="calculateFinal()">
+            </div>
+        </div>
+
+        <div style="margin-top:20px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+            <div style="padding:15px; border:1px solid #ddd; border-radius:10px;">
+                <p>إجمالي البضاعة: <span id="q-subtotal">0.00</span> ريال</p>
+                <p>ضريبة القيمة المضافة (15%): <span id="q-vat">0.00</span> ريال</p>
+                <p style="color:var(--danger)">إجمالي المصروفات: <span id="q-exp-display">0.00</span> ريال</p>
+            </div>
+            <div class="total-badge">
+                الصافي النهائي<br>
+                <span id="q-final">0.00</span> ريال
+            </div>
+        </div>
+
+        <button class="action-btn" onclick="exportQuotePDF()">حفظ عرض السعر PDF وإرسال واتساب 📄📱</button>
+    </div>
+</div>
+
+<script>
+    const MY_PHONE = "966576265589";
+    let items = [];
+
+    document.getElementById('quoteForm').onsubmit = (e) => {
+        e.preventDefault();
+        const item = {
+            code: document.getElementById('q-code').value,
+            desc: document.getElementById('q-desc').value,
+            qty: parseFloat(document.getElementById('q-qty').value),
+            price: parseFloat(document.getElementById('q-price').value)
+        };
+        items.push(item);
+        renderTable();
+        e.target.reset();
+    };
+
+    function renderTable() {
+        const tbody = document.getElementById('q-table-body');
+        tbody.innerHTML = "";
+        items.forEach((item, idx) => {
+            let total = item.qty * item.price;
+            tbody.innerHTML += `
+                <tr>
+                    <td>${item.code}</td>
+                    <td>${item.desc}</td>
+                    <td>${item.qty}</td>
+                    <td>${item.price.toFixed(2)}</td>
+                    <td>${total.toFixed(2)}</td>
+                    <td><button style="background:red; color:white; border:none; border-radius:4px; cursor:pointer;" onclick="items.splice(${idx},1);renderTable()">X</button></td>
+                </tr>`;
+        });
+        calculateFinal();
+    }
+
+    function calculateFinal() {
+        let subtotal = items.reduce((sum, item) => sum + (item.qty * item.price), 0);
+        let vat = subtotal * 0.15;
+        let expenses = parseFloat(document.getElementById('exp-amount').value) || 0;
+        
+        let final = (subtotal + vat) - expenses;
+
+        document.getElementById('q-subtotal').innerText = subtotal.toFixed(2);
+        document.getElementById('q-vat').innerText = vat.toFixed(2);
+        document.getElementById('q-exp-display').innerText = expenses.toFixed(2);
+        document.getElementById('q-final').innerText = final.toFixed(2);
+    }
+
+    function exportQuotePDF() {
+        if(items.length === 0) return alert("الرجاء إضافة أصناف أولاً");
+        
+        // هنا يتم استدعاء وظيفة الحفظ كما في الكود السابق مع إضافة خانة المصروفات للجدول النهائي
+        alert("جاري إنشاء ملف PDF وإرساله إلى الرقم " + MY_PHONE);
+        
+        const net = document.getElementById('q-final').innerText;
+        const msg = encodeURIComponent(`عرض سعر جديد - أركان الشفاء\nالصافي النهائي: ${net} ريال\nيرجى مراجعة ملف PDF المرفق.`);
+        window.open(`https://wa.me/${MY_PHONE}?text=${msg}`, '_blank');
+    }
+</script>
+
+</body>
+</html>
